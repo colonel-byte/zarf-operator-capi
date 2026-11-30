@@ -7,7 +7,7 @@ set -o pipefail
 # TEMPLATE: the flavors this package builds, and the package short name used in component names
 declare -a FLAVOR=("upstream")
 
-export pkg="PKGNAME"
+export pkg="capi-operator"
 
 for flavor in "${FLAVOR[@]}"; do
   echo "::debug::flavor='${flavor}'"
@@ -21,7 +21,7 @@ for flavor in "${FLAVOR[@]}"; do
   echo "::debug::yq_index='${yq_index}'"
   export yq_images=$(printf '(select(fi == 1) | .components[] | select(.name == "%s-chart") | .images | ... head_comment="") as $img' "$pkg")
   echo "::debug::yq_images='${yq_images}'"
-  export yq_charts=$(printf '(select(fi == 0) | [.x-artifacts.chart[] | {"name": .}]) as $art')
+  export yq_charts=$(printf '(select(fi == 0) | [.x-artifacts.chart[], .x-artifacts.images[] | {"name": .}]) as $art')
   echo "::debug::yq_charts='${yq_charts}'"
   export yq_old=$(printf '(select(fi == 0) | .components[%s].images // []) as $old' "$yq_index")
   echo "::debug::yq_old='${yq_old}'"

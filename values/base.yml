@@ -1,2 +1,7 @@
 ---
-# TEMPLATE: values shared by every flavor of the chart
+# values shared by every flavor of the chart
+
+# cert-manager comes from the zarf-operator-cert-manager package, deployed before this one; the
+# chart must not bring its own
+cert-manager:
+  enabled: false

@@ -3,29 +3,36 @@
 apiVersion: zarf.dev/v1beta1
 kind: ZarfPackageConfig
 metadata:
-  name: PKGNAME
-  # TEMPLATE: track the upstream chart so renovate bumps the package version with it
-  # renovate: datasource=docker depName=ghcr.io/OWNER/REPO/charts/PKGNAME
-  version: 0.0.0
+  name: capi-operator
+  # track the upstream chart so renovate bumps the package version with it
+  # renovate: datasource=github-releases depName=kubernetes-sigs/cluster-api-operator
+  version: 0.30.1
   # v1beta1 has no metadata.source; the OCI annotation below carries the repo link
   annotations:
-    org.opencontainers.image.source: https://github.com/OWNER/REPO
-    # TEMPLATE: one line on what this package deploys
-    org.opencontainers.image.description: Zarf package for deploying PKGNAME
+    org.opencontainers.image.source: https://github.com/colonel-byte/zarf-operator-capi
+    org.opencontainers.image.description: Zarf package for deploying the Cluster API Operator and the core Cluster API provider
+x-capi:
+  # the core Cluster API release the capi-core-provider component ships; .github/hack/core-provider.sh
+  # reads it, and the CoreProvider CR in manifest/core-provider.yaml pins the same tag
+  # renovate: datasource=github-releases depName=kubernetes-sigs/cluster-api
+  version: v1.14.4
 x-artifacts:
-  chart:
-    # TEMPLATE: every chart OCI ref the package pulls; .github/hack/zarf.sh folds these into the images list
-    # renovate: datasource=docker depName=ghcr.io/OWNER/REPO/charts/PKGNAME
-    - ghcr.io/OWNER/REPO/charts/PKGNAME:0.0.0
+  # extra image refs .github/hack/zarf.sh folds into the images list: `zarf dev find-images`
+  # cannot see the core controller image, which travels gzipped inside the provider ConfigMap
+  images:
+    # renovate: datasource=docker depName=registry.k8s.io/cluster-api/cluster-api-controller
+    - registry.k8s.io/cluster-api/cluster-api-controller:v1.14.4
 components:
-  - name: PKGNAME-images
+  - name: capi-operator-images
     optional: true
     selector:
       flavor: upstream
     # renvote regenerates this list from `zarf dev find-images` (.github/hack/zarf.sh); hand-written
     # per-image fields (id, source) survive regeneration, matched on the repository
-    images: []
-  - name: PKGNAME-chart
+    images:
+      - name: registry.k8s.io/capi-operator/cluster-api-operator:v0.30.1
+      - name: registry.k8s.io/cluster-api/cluster-api-controller:v1.14.4
+  - name: capi-operator-chart
     optional: true
     selector:
       flavor: upstream
@@ -33,6 +40,27 @@ components:
       local:
         - path: common/zarf.yaml
     charts:
-      - name: PKGNAME
+      - name: capi-operator
         valuesFiles:
           - path: values/upstream.yml
+  - name: capi-core-provider
+    description: The core Cluster API provider, declared to the operator as a CoreProvider backed by an in-cluster ConfigMap
+    # Opt-in like the chart: a CoreProvider needs the operator's CRDs, and some clusters bring
+    # their own core provider. The ConfigMap is generated at create time by
+    # .github/hack/core-provider.sh from the release x-capi.version pins, gzipped because
+    # core-components.yaml is larger than a ConfigMap holds raw.
+    optional: true
+    selector:
+      flavor: upstream
+    actions:
+      onCreate:
+        before:
+          - cmd: ./.github/hack/core-provider.sh
+    # no namespace: key - each object names its own, and Zarf creates it when it installs the
+    # generated Helm release
+    manifests:
+      - name: core-provider
+        serverSideApply: auto
+        files:
+          - .direnv/manifests/core-provider-configmap.yaml
+          - manifest/core-provider.yaml
