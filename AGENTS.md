@@ -1,17 +1,17 @@
 # Working in this repository
 
-<!-- TEMPLATE: one paragraph - what this package deploys and the model an agent has to hold to change it safely. -->
+This repository packages the sig [Cluster API Operator](https://cluster-api-operator.sigs.k8s.io) and the core Cluster API provider as one Zarf package. Two upstreams move independently: the operator chart (GitHub-pages Helm repo, tracked by the package version) and the core [cluster-api](https://github.com/kubernetes-sigs/cluster-api) release, pinned once in `x-capi.version` and again in `manifest/core-provider.yaml` - those two pins and the controller image in `x-artifacts.images` must always name the same release, which renovate does by updating all of them in one PR.
 
 ## First, if this repository was just created from the template
 
 This file came from [`colonel-byte/zarf-template`](https://github.com/colonel-byte/zarf-template) and still carries its placeholders. Replace them before doing anything else, and treat it as one change rather than a thing to come back to - a placeholder that survives the first commit is a wrong URL nothing will ever fail on.
 
 ```sh
-grep -rn 'OWNER/REPO\|PKGNAME\|TEMPLATE:' . --exclude-dir=.git
+grep -rn 'colonel-byte/zarf-operator-capi\|capi-operator\|TEMPLATE:' . --exclude-dir=.git
 ```
 
-- **`OWNER/REPO`** - the new repository's slug: the `org.opencontainers.image.source` annotation in `zarf.yaml`, and the chart refs if the chart lives in this org.
-- **`PKGNAME`** - the package's short name: `metadata.name`, the `PKGNAME-images` / `PKGNAME-chart` component names, `common/zarf.yaml`, `pkg=` in [`.github/hack/zarf.sh`](.github/hack/zarf.sh), and `package: zarf/PKGNAME` in [`.github/workflows/clean-images.yml`](.github/workflows/clean-images.yml). The component names and the hack script's `pkg` must agree - the yq splice finds components by `<pkg>-images` / `<pkg>-chart`.
+- **`colonel-byte/zarf-operator-capi`** - the new repository's slug: the `org.opencontainers.image.source` annotation in `zarf.yaml`, and the chart refs if the chart lives in this org.
+- **`capi-operator`** - the package's short name: `metadata.name`, the `capi-operator-images` / `capi-operator-chart` component names, `common/zarf.yaml`, `pkg=` in [`.github/hack/zarf.sh`](.github/hack/zarf.sh), and `package: zarf/capi-operator` in [`.github/workflows/clean-images.yml`](.github/workflows/clean-images.yml). The component names and the hack script's `pkg` must agree - the yq splice finds components by `<pkg>-images` / `<pkg>-chart`.
 - **`TEMPLATE:`** comments - the decisions that cannot be templated: the chart's OCI url and renovate annotations, the flavors list (hack script and release caller both), the README prose sections, and each workflow's pinned `uses: colonel-byte/.github/...@<sha>` - check that repo's `main` for a newer commit SHA.
 
 **Placeholders are only half of it.** A template copies files, not settings:
@@ -19,14 +19,14 @@ grep -rn 'OWNER/REPO\|PKGNAME\|TEMPLATE:' . --exclude-dir=.git
 - Labels the renovate config adds do not exist yet: `gh label create renovate/oci; gh label create renovate/action`.
 - Secrets: `COSIGN_KEY`, `COSIGN_PASS`, `DOCKER_HUB_USER`, `DOCKER_HUB_TOKEN` - these should be org-level Actions secrets already; the callers use `secrets: inherit`.
 - Renovate is self-hosted via [`renovate.yaml`](.github/workflows/renovate.yaml) and needs the `RELEASE_PLEASE_GITHUB_APP_ID` / `RELEASE_PLEASE_GITHUB_APP_SECRET` secrets (org-level, same app as the other repos); `renvote.yml` fires on its PRs, gated on the `renovate/` branch prefix.
-- First run: push to `main` -> `release.yml` publishes `ghcr.io/colonel-byte/zarf/PKGNAME` -> verify with `zarf package pull oci://... --key <cosign.pub>` -> wait for the first renovate PR and confirm renvote pushes the find-images commit.
+- First run: push to `main` -> `release.yml` publishes `ghcr.io/colonel-byte/zarf/capi-operator` -> verify with `zarf package pull oci://... --key <cosign.pub>` -> wait for the first renovate PR and confirm renvote pushes the find-images commit.
 
 Delete this whole section once it is done.
 
 ## How the package fits together
 
-- [`zarf.yaml`](zarf.yaml) holds metadata and two components per flavor: `PKGNAME-images` (the image list) and `PKGNAME-chart` (imports the chart from [`common/zarf.yaml`](common/zarf.yaml) and layers a per-flavor values file on top).
-- **Do not hand-edit the images list.** [`.github/hack/zarf.sh`](.github/hack/zarf.sh) regenerates it from `zarf dev find-images` on every renovate PR; hand-written per-image fields (`id`, `source`) survive because the splice matches on the repository. New images belong in the chart or in `x-artifacts.chart`, not in the list directly.
+- [`zarf.yaml`](zarf.yaml) holds metadata and three components per flavor: `capi-operator-images` (the image list), `capi-operator-chart` (imports the chart from [`common/zarf.yaml`](common/zarf.yaml) and layers a per-flavor values file on top), and `capi-core-provider` (a `CoreProvider` CR plus a ConfigMap that [`.github/hack/core-provider.sh`](.github/hack/core-provider.sh) generates at create time from the `x-capi.version` release, gzipped because the core components exceed the 1 MiB ConfigMap limit).
+- **Do not hand-edit the images list.** [`.github/hack/zarf.sh`](.github/hack/zarf.sh) regenerates it from `zarf dev find-images` on every renovate PR; hand-written per-image fields (`id`, `source`) survive because the splice matches on the repository. New images belong in the chart or in `x-artifacts.images` (this repo's hack script folds both `x-artifacts.chart` and `x-artifacts.images` into the list; the core controller image lives there because `find-images` cannot see inside the gzipped ConfigMap), not in the list directly.
 - Every pinned version carries a `# renovate: datasource=... depName=...` comment on the line above it - that comment is what lets renovate move the pin. A pin without one never updates.
 - Build and lint locally with `zarf package create --confirm . --flavor upstream` and `zarf dev lint .`.
 

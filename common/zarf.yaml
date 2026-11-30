@@ -3,18 +3,18 @@
 apiVersion: zarf.dev/v1beta1
 kind: ZarfComponentConfig
 metadata:
-  name: PKGNAME-chart
+  name: capi-operator-chart
 component:
   charts:
-    - name: PKGNAME
-      # TEMPLATE: the namespace the chart installs into
-      namespace: PKGNAME
-      releaseName: PKGNAME
-      oci:
-        # TEMPLATE: the chart's OCI location; keep the tag renovate-annotated
-        url: oci://ghcr.io/OWNER/REPO/charts/PKGNAME
-        ref:
-          # renovate: datasource=docker depName=ghcr.io/OWNER/REPO/charts/PKGNAME
-          tag: 0.0.0
+    - name: capi-operator
+      namespace: capi-operator-system
+      releaseName: capi-operator
+      # the chart is published to a GitHub-pages Helm repo, not OCI; the tarball comes from the
+      # project's GitHub releases, which is why the pin's datasource is github-releases
+      helmRepository:
+        name: cluster-api-operator
+        url: https://kubernetes-sigs.github.io/cluster-api-operator
+        # renovate: datasource=github-releases depName=kubernetes-sigs/cluster-api-operator
+        version: 0.30.1
       valuesFiles:
         - path: ../values/base.yml
