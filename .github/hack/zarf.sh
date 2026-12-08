@@ -9,11 +9,15 @@ declare -a FLAVOR=("upstream")
 
 export pkg="capi-operator"
 
+# the capi-core-provider component's ConfigMap manifest is generated, not tracked;
+# find-images stats it, so a fresh clone must generate it first
+./.github/hack/core-provider.sh
+
 for flavor in "${FLAVOR[@]}"; do
   echo "::debug::flavor='${flavor}'"
   rm -rf .direnv/$flavor
   mkdir -p .direnv/$flavor
-  zarf dev find-images --flavor $flavor --skip-cosign . 2>/dev/null > .direnv/$flavor/out.yml
+  zarf dev find-images --flavor $flavor --skip-cosign . > .direnv/$flavor/out.yml
   yq -i '... comments=""' .direnv/$flavor/out.yml
   export yq_search=$(printf '.components[] | select(.name == "%s-images" and .selector.flavor == "%s") | path | .[1]' "$pkg" "$flavor")
   echo "::debug::yq_search='${yq_search}'"
